@@ -324,5 +324,9 @@ render();
 fetch(MODEL_URL, {cache: 'no-cache'})
   .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(loadModel)
-  .catch(() => { modelState = 'missing'; drawResult(); });
+  .catch(() => {
+    /* fallback: copy of the model in model/hrqol_cluster_model.js (works when opened as a local file) */
+    if (window.HRQOL_MODEL) { try { loadModel(window.HRQOL_MODEL); return; } catch (e) {} }
+    modelState = 'missing'; drawResult();
+  });
 }

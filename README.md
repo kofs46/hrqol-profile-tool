@@ -18,6 +18,7 @@ calculations run in the browser. No answer leaves the user's device.
     js/app.js           model loading, calculation and explanation
     fonts/              Hind Siliguri and Anek Bangla, served with the site (SIL Open Font License)
     model/              hrqol_cluster_model.json (final 23-feature model, Ward-initialised K-Means)
+                        hrqol_cluster_model.js (copy of the same model, used when the page is opened as a local file)
     vercel.json         Vercel settings
 
 ## How the tool is used
@@ -39,17 +40,12 @@ The final model is already included: `model/hrqol_cluster_model.json` (23 featur
 It was checked before release: the questionnaire codes match the model, and the SHAP values of the
 example patient in the report (Table 4.19) are reproduced exactly by the page.
 
-To replace it later, copy the new `hrqol_cluster_model.json` into `model/` with the same file name.
+To replace it later, copy the new `hrqol_cluster_model.json` into `model/` with the same file name, and
+either delete `hrqol_cluster_model.js` or replace it with a copy of the new model.
 
 ## 2. Test on your computer (optional)
 
-The page reads the model with `fetch`, so it must be opened through a small local server
-(double-clicking index.html will not load the model):
-
-    cd hrqol-profile-tool
-    python -m http.server 8000
-
-Then open http://localhost:8000 in the browser.
+Double-click `index.html`. The page opens in the browser and works without internet or a server.
 
 ## 3. Deploy to Vercel
 
