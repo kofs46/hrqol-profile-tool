@@ -70,7 +70,7 @@ Every later push to GitHub updates the site by itself.
 
 ## 4. Deploy to Cloudflare (also free)
 
-The site is live on Cloudflare Workers: https://hrqol-profile-tool.omrfys2001.workers.dev
+The site is live on Cloudflare Workers: https://hrqol-profile-tool.kofs.workers.dev
 It was set up from the Cloudflare dashboard (Workers & Pages > Create application > import this repository,
 deploy command `npx wrangler deploy`). `wrangler.jsonc` tells Cloudflare to serve this folder as a static site.
 
