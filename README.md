@@ -1,0 +1,79 @@
+# HRQoL Profile Check (Bangla + English)
+
+A web tool for the FYDP project "An Explainable Unsupervised Machine Learning Architecture for
+Health-Related Quality of Life Profiling in Breast Cancer Care" (Daffodil International University).
+
+The user answers 23 questions. The tool places the patient in the closest profile (Favorable,
+Fairly Favorable or Non-Favorable), shows the percentage match with each profile and shows the
+reasons with their percentage share (exact SHAP values). It does not show the study results.
+
+There is no server and no database. The model is a small JSON file that the page reads, and all
+calculations run in the browser. No answer leaves the user's device.
+
+## Folder
+
+    index.html          page structure
+    css/style.css       design (light and dark mode, print layout for the report)
+    js/i18n.js          all text and questions in Bangla and English
+    js/app.js           model loading, calculation and explanation
+    fonts/              Hind Siliguri and Anek Bangla, served with the site (SIL Open Font License)
+    model/              hrqol_cluster_model.json (final 23-feature model, Ward-initialised K-Means)
+    vercel.json         Vercel settings
+
+## How the tool is used
+
+- All questions are on one page, in five sections. The list on the left shows which sections are complete.
+- Yes/No questions are in a small table, and the EQ-5D-5L statements have a tick box on the right, as on the
+  paper form. Arrow keys move between the options of a question, so the form can be filled with the keyboard.
+- The result panel stays on screen. Before all questions are answered it lists the questions that are left;
+  select a name to jump to that question.
+- When all questions are answered, the panel shows the profile, the match with each profile and the main
+  reasons (exact SHAP values). "Why not" tabs explain the other two profiles.
+- "Print report" prints a one-page summary for the patient file (or saves it as PDF from the print dialog).
+- "New patient" clears all answers. It asks for a second click so that answers are not lost by mistake.
+- Nothing is saved: the answers disappear when the tab is closed. Only the language choice is remembered.
+
+## 1. Model
+
+The final model is already included: `model/hrqol_cluster_model.json` (23 features, three profiles).
+It was checked before release: the questionnaire codes match the model, and the SHAP values of the
+example patient in the report (Table 4.19) are reproduced exactly by the page.
+
+To replace it later, copy the new `hrqol_cluster_model.json` into `model/` with the same file name.
+
+## 2. Test on your computer (optional)
+
+The page reads the model with `fetch`, so it must be opened through a small local server
+(double-clicking index.html will not load the model):
+
+    cd hrqol-profile-tool
+    python -m http.server 8000
+
+Then open http://localhost:8000 in the browser.
+
+## 3. Deploy to Vercel
+
+Option A, with GitHub (recommended):
+1. Create a new GitHub repository and upload everything inside this folder (index.html must be at the top level
+   of the repository, not inside another folder).
+2. Go to vercel.com, sign in with GitHub, click "Add New... > Project" and import the repository.
+3. Framework Preset: Other. Build Command: leave empty. Output Directory: leave empty (root).
+4. Click Deploy. Vercel gives a link such as https://hrqol-profile-tool.vercel.app
+
+Option B, with the Vercel CLI:
+
+    npm i -g vercel
+    cd hrqol-profile-tool
+    vercel          # first time: answer the questions, keep the defaults
+    vercel --prod   # publish
+
+Every later push to GitHub updates the site by itself.
+
+## Notes
+
+- The EQ-5D-5L step uses the official wording of the Bangladesh (Bangla) v2.0 and UK (English) v1.3
+  self-complete versions, used with the permission of the EuroQol Research Foundation. The paper
+  layout was adapted for the screen (one tap per answer, slider and number box for the VAS). Check
+  that your EuroQol permission covers this electronic use before making the site public.
+- The percentage match shows closeness to the profile centers. It is not a probability.
+- This is a research tool. It is not a diagnosis.
