@@ -1,0 +1,9 @@
+# files that are not part of the website (not uploaded to Cloudflare)
+.git
+.gitignore
+.assetsignore
+.wrangler
+node_modules
+wrangler.jsonc
+vercel.json
+README.md

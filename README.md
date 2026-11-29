@@ -20,7 +20,9 @@ calculations run in the browser. No answer leaves the user's device.
     model/              hrqol_cluster_model.json (final 23-feature model, Ward-initialised K-Means)
                         hrqol_cluster_model.js (copy of the same model, used when the page is opened as a local file)
     vercel.json         Vercel settings
-    _headers            Cloudflare Pages settings (same headers as vercel.json)
+    _headers            Cloudflare settings (same headers as vercel.json)
+    wrangler.jsonc      Cloudflare Workers settings
+    .assetsignore       files Cloudflare does not publish
 
 ## How the tool is used
 
@@ -66,12 +68,11 @@ Option B, with the Vercel CLI:
 
 Every later push to GitHub updates the site by itself.
 
-## 4. Deploy to Cloudflare Pages (also free)
+## 4. Deploy to Cloudflare (also free)
 
-1. Go to dash.cloudflare.com, open Workers & Pages and select Create application > Pages > Connect to Git.
-2. Connect the GitHub account and select this repository.
-3. Framework preset: None. Build command: leave empty. Build output directory: leave empty (root).
-4. Select Save and Deploy. Cloudflare gives a link such as https://hrqol-profile-tool.pages.dev
+The site is live on Cloudflare Workers: https://hrqol-profile-tool.omrfys2001.workers.dev
+It was set up from the Cloudflare dashboard (Workers & Pages > Create application > import this repository,
+deploy command `npx wrangler deploy`). `wrangler.jsonc` tells Cloudflare to serve this folder as a static site.
 
 The site can be on Vercel and Cloudflare at the same time. A push to GitHub updates both.
 
