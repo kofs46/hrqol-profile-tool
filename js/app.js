@@ -6,6 +6,10 @@ const MODEL_URL = 'model/hrqol_cluster_model.json';
 const GROUP_KEY = {'Favorable': 0, 'Fairly Favorable': 1, 'Non-Favorable': 2};
 const PC = ['var(--p0)', 'var(--p1)', 'var(--p2)'];
 const TOP_N = 6;
+const VIEWS = ['questions', 'result', 'contributors'];
+const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RING = 2 * Math.PI * 7.5;          // menu badge ring
+const BIG = 2 * Math.PI * 52;            // progress ring on the result page
 
 let L = 'bn';
 try { const s = localStorage.getItem('hrqol_lang'); if (s === 'en' || s === 'bn') L = s; } catch (e) {}
@@ -15,7 +19,8 @@ const num = (x, d = 0) => { const s = (typeof x === 'number' ? x.toFixed(d) : St
 const PN = i => S().profiles[i];
 
 let M = null, A = {}, tab = null, prevG = null, bmiMode = 'wh', W = {w: '', h: ''}, modelState = 'loading',
-    showAll = false, resetArmed = null, current = 0;
+    showAll = false, resetArmed = null, current = 0, view = null, openRow = null, wasComplete = false,
+    doneSecs = new Set(), lastBadgeG = null, qScroll = 0, toastTimer = null;
 
 /* ---------- model: model/hrqol_cluster_model.json from the Kaggle run (Website_Model folder) ---------- */
 function checkModel(m) {
@@ -39,6 +44,7 @@ const inModel = q => !M || M.features.includes(q.k);
 const VS = () => STEPS.filter(s => s.q.some(inModel));
 const QS = () => VS().flatMap(s => s.q).filter(inModel);
 const answered = q => typeof A[q.k] === 'number' && !isNaN(A[q.k]);
+const complete = () => !!M && QS().every(answered);
 const opts = q => tr(q.o);
 const isYN = q => q.o && q.o.en.length === 2 && q.o.en.some(o => o[1] === 'Yes') && q.o.en.some(o => o[1] === 'No');
 const showVal = (q, v) => { if (q.o) { const o = opts(q).find(x => x[0] === v) || [0, '']; return o[2] || o[1]; } return q.type === 'bmi' ? num(v, 1) : num(v); };
@@ -87,12 +93,14 @@ function drawStatic() {
   const s = S();
   document.documentElement.lang = L;
   document.title = s.pageTitle;
-  for (const k of ['title', 'subtitle', 'lead', 'privacy', 'navTitle', 'footer', 'credit']) $(k).textContent = s[k];
+  for (const k of ['title', 'subtitle', 'lead', 'privacy', 'navTitle', 'footer', 'credit', 'menuLabel', 'menuQ', 'menuR', 'menuC', 'qHead', 'rHead', 'rLead'])
+    $(k).textContent = s[k];
   $('skip').textContent = s.skip;
   $('eqcredit').textContent = s.eq;
-  $('mgo').textContent = s.mobileGo;
+  $('toastText').textContent = s.doneToast; $('toastGo').textContent = s.doneGo; $('toastXl').textContent = s.dismiss;
   resetArmed = null; $('newBtn').textContent = s.newAssess; $('newBtn').classList.remove('armed');
   document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === L));
+  requestAnimationFrame(placeInk);
 }
 function drawSections() {
   $('sections').innerHTML = VS().map((st, i) => {
@@ -106,14 +114,31 @@ function drawSections() {
   watchSections();
 }
 function drawNav() {
-  const s = S(), all = QS(), done = all.filter(answered).length;
+  const s = S(), all = QS(), done = all.filter(answered).length, now = new Set();
   $('count').textContent = s.answeredOf(num(all.length), num(done));
   $('progBar').style.width = (done / all.length * 100) + '%';
   $('secList').innerHTML = VS().map((st, i) => {
     const q = st.q.filter(inModel), d = q.filter(answered).length, full = d === q.length;
-    return `<li><a href="#sec-${i}" class="${full ? 'done' : ''}" ${i === current ? 'aria-current="true"' : ''}>
+    if (full) now.add(i);
+    const stamp = full && !doneSecs.has(i) ? ' stamp' : '';
+    return `<li><a href="#sec-${i}" class="${full ? 'done' : ''}${stamp}" ${i === current ? 'aria-current="true"' : ''}>
       <span class="no">${full ? '✓' : num(i + 1)}</span><span class="nm">${tr(st.t)}</span><span class="ct">${s.nAnswered(num(d), num(q.length))}</span></a></li>`;
   }).join('');
+  document.querySelectorAll('.sec').forEach((sec, i) => {
+    const no = sec.querySelector('h2 .no'); if (!no) return;
+    no.classList.toggle('done', now.has(i));
+    if (now.has(i) && !doneSecs.has(i)) { no.classList.remove('stamp'); void no.offsetWidth; no.classList.add('stamp'); }
+  });
+  doneSecs = now;
+  // menu badge: progress ring, or a dot in the colour of the profile when everything is answered
+  const ring = $('badgeRing'), badge = $('badge');
+  ring.style.strokeDasharray = RING; ring.style.strokeDashoffset = RING * (1 - done / all.length);
+  // end of the sheet
+  const left = all.filter(q => !answered(q));
+  $('sheetEnd').innerHTML = !M ? '' : left.length
+    ? `<p>${s.sheetLeft(left.length === 1 && L === 'en' ? 1 : num(left.length))}</p><ul class="leftlist">${left.map(q => `<li><button type="button" data-go="${q.k}">${tr(q.s)}</button></li>`).join('')}</ul>`
+    : `<p class="ok">${s.sheetDone}</p><a class="btn primary" href="#result">${s.doneGo}</a>`;
+  badge.classList.toggle('full', !!M && !left.length);
 }
 let io = null;
 function watchSections() {
@@ -127,17 +152,23 @@ function watchSections() {
   }, {rootMargin: '-30% 0px -60% 0px'});
   document.querySelectorAll('.sec').forEach(s => io.observe(s));
 }
-function goTo(k) {
+function ping(k) {
   const el = $('q-' + k); if (!el) return;
-  el.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center'});
+  el.scrollIntoView({behavior: reduce() ? 'auto' : 'smooth', block: 'center'});
   const f = el.querySelector('input'); if (f) setTimeout(() => f.focus({preventScroll: true}), 350);
   el.classList.remove('ping'); void el.offsetWidth; el.classList.add('ping');
 }
+// go to a question from any page
+function goTo(k) { if (view === 'questions') ping(k); else show('questions', () => ping(k)); }
 
 /* ---------- input events ---------- */
 $('sections').addEventListener('change', e => {
   const t = e.target;
-  if (t.type === 'radio') { A[t.name] = Number(t.value); refreshNote(t.name); update(); }
+  if (t.type === 'radio') {
+    document.querySelectorAll(`input[name="${t.name}"] + .box.pop`).forEach(x => x.classList.remove('pop'));
+    const bx = t.nextElementSibling; if (bx) { void bx.offsetWidth; bx.classList.add('pop'); }
+    A[t.name] = Number(t.value); refreshNote(t.name); update();
+  }
 });
 $('sections').addEventListener('input', e => {
   const t = e.target;
@@ -157,13 +188,14 @@ $('sections').addEventListener('input', e => {
   refreshNote(t.dataset.k || (t.dataset.b ? 'BMI' : null));
   update();
 });
-$('sections').addEventListener('click', e => { if (e.target.id === 'bmiSwap') { bmiMode = bmiMode === 'wh' ? 'direct' : 'wh'; drawSections(); } });
+$('sections').addEventListener('click', e => { if (e.target.id === 'bmiSwap') { bmiMode = bmiMode === 'wh' ? 'direct' : 'wh'; drawSections(); drawNav(); } });
+$('sheetEnd').addEventListener('click', e => { const b = e.target.closest('button[data-go]'); if (b) ping(b.dataset.go); });
 function refreshNote(k) { if (!k) return; const q = QS().find(x => x.k === k); if (q && $('n-' + k)) $('n-' + k).innerHTML = rangeNote(q); }
 
 document.querySelector('.lang').addEventListener('click', e => {
   const b = e.target.closest('button[data-lang]'); if (!b || b.dataset.lang === L) return;
   L = b.dataset.lang; try { localStorage.setItem('hrqol_lang', L); } catch (err) {}
-  drawStatic(); drawSections(); drawNav(); drawResult();
+  drawStatic(); drawSections(); doneSecs = new Set([...doneSecs]); drawNav(); drawResult(); drawMini(); drawContrib();
 });
 $('newBtn').addEventListener('click', () => {
   const b = $('newBtn');
@@ -174,11 +206,10 @@ $('newBtn').addEventListener('click', () => {
     return;
   }
   clearTimeout(resetArmed);
-  A = {}; W = {w: '', h: ''}; bmiMode = 'wh'; tab = null; prevG = null; showAll = false;
-  render(); window.scrollTo({top: 0});
-  $('sections').querySelector('input')?.focus({preventScroll: true});
+  A = {}; W = {w: '', h: ''}; bmiMode = 'wh'; tab = null; prevG = null; showAll = false; openRow = null; wasComplete = false; doneSecs = new Set();
+  hideToast(); render(); qScroll = 0;
+  show('questions', () => { window.scrollTo({top: 0}); $('sections').querySelector('input')?.focus({preventScroll: true}); });
 });
-$('mgo').addEventListener('click', () => $('rail').scrollIntoView({behavior: 'smooth', block: 'start'}));
 
 /* ---------- result ---------- */
 function calc() {
@@ -194,12 +225,23 @@ const memb = d2 => { const inv = d2.map(d => 1 / Math.max(d, 1e-9)), s = inv.red
 // share of each answer in the explanation: |phi_j| / sum |phi| x 100
 const shares = ph => { const t = ph.reduce((a, v) => a + Math.abs(v), 0) || 1; return ph.map(v => Math.abs(v) / t * 100); };
 
+function countUp(root) {
+  root.querySelectorAll('[data-count]').forEach(el => {
+    const to = Number(el.dataset.count), d = Number(el.dataset.dec || 0), suf = el.dataset.suf ?? '%';
+    if (reduce()) { el.textContent = num(to, d) + suf; return; }
+    const t0 = performance.now(), D = 750;
+    const step = t => { const p = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - p, 3); el.textContent = num(to * e, d) + suf; if (p < 1) requestAnimationFrame(step); };
+    el.textContent = num(0, d) + suf; requestAnimationFrame(step);
+  });
+}
+const go = el => { if (!el) return; if (reduce()) { el.classList.add('go'); return; } requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('go'))); };
+
 function loaderHTML() {
   const s = S();
-  if (modelState === 'loading') return `<h2 class="rtitle" id="resultTitle">${s.resultTitle}</h2><p class="muted">${s.loading}</p>`;
-  return `<h2 class="rtitle" id="resultTitle">${s.noModelTitle}</h2><p class="muted">${s.noModel}</p>
+  if (modelState === 'loading') return `<div class="rempty"><p class="muted">${s.loading}</p></div>`;
+  return `<div class="rempty"><h2 class="h">${s.noModelTitle}</h2><p class="muted">${s.noModel}</p>
     <div class="drop" id="drop"><p>${s.dropHere}</p><label class="btn" for="file">${s.choose}</label>
-    <input type="file" id="file" accept=".json,application/json" hidden><p class="err" id="err" role="alert"></p></div>`;
+    <input type="file" id="file" accept=".json,application/json" hidden><p class="err" id="err" role="alert"></p></div></div>`;
 }
 function bindLoader() {
   const drop = $('drop'); if (!drop) return;
@@ -209,68 +251,105 @@ function bindLoader() {
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); read(e.dataTransfer.files[0]); });
 }
-function mobileBar(show, g, u) {
-  const bar = $('mbar');
-  if (!show) { bar.hidden = true; return; }
-  bar.hidden = false; $('mdot').style.background = PC[g]; $('mtext').textContent = S().mobileText(PN(g), num(u, 0));
+function setBadge(g) {
+  const dot = $('badgeDot'), badge = $('badge');
+  if (g === null) { badge.classList.remove('full'); lastBadgeG = null; return; }
+  dot.style.background = PC[g];
+  if (lastBadgeG !== g) { badge.classList.remove('pulse'); void badge.offsetWidth; badge.classList.add('pulse'); }
+  lastBadgeG = g;
 }
-function drawResult() {
+// anim: 'all' when the page opens, 'reasons' when another profile is selected, nothing while answering
+function drawResult(anim) {
   const box = $('result'), s = S();
-  if (!M) { box.innerHTML = loaderHTML(); bindLoader(); mobileBar(false); $('report').innerHTML = ''; return; }
+  box.classList.toggle('all', anim === 'all');
+  if (!M) { box.innerHTML = loaderHTML(); bindLoader(); $('report').innerHTML = ''; return; }
   const all = QS(), left = all.filter(q => !answered(q));
   const test = M.test_only ? `<p class="testbanner" role="note">${s.testModel}</p>` : '';
   if (left.length) {
-    box.innerHTML = `${test}<h2 class="rtitle" id="resultTitle">${s.resultTitle}</h2>
-      <p class="leftnum">${s.left(left.length === 1 && L === 'en' ? 1 : num(left.length))}</p>
+    const done = all.length - left.length;
+    box.innerHTML = `${test}<div class="rempty">
+      <div class="bigring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="bigFg" style="stroke-dasharray:${BIG};stroke-dashoffset:${anim ? BIG : BIG * (1 - done / all.length)}"/></svg>
+        <span class="bignum">${s.leftRing(num(done), num(all.length))}</span></div>
+      <div><p class="leftnum">${s.left(left.length === 1 && L === 'en' ? 1 : num(left.length))}</p>
       <p class="muted">${s.leftNote}</p>
-      <ul class="leftlist">${left.map(q => `<li><button type="button" data-go="${q.k}">${tr(q.s)}</button></li>`).join('')}</ul>`;
-    prevG = null; mobileBar(false); $('report').innerHTML = ''; return;
+      <ul class="leftlist">${left.map(q => `<li><button type="button" data-go="${q.k}">${tr(q.s)}</button></li>`).join('')}</ul>
+      <a class="btn" href="#questions">${s.leftGo}</a></div></div>`;
+    if (anim) requestAnimationFrame(() => requestAnimationFrame(() => { const f = $('bigFg'); if (f) f.style.strokeDashoffset = BIG * (1 - done / all.length); }));
+    prevG = null; setBadge(null); $('report').innerHTML = ''; return;
   }
   const r = calc(), g = M.order[r.gi], ti = tab ?? r.gi, U = memb(r.d2);
   const flash = prevG !== null && prevG !== g ? `<p class="flash" role="status">${s.changed(PN(prevG), PN(g))}</p>` : '';
-  prevG = g;
+  prevG = g; setBadge(g);
   const byOrder = [0, 1, 2].map(o => r.d2.findIndex((_, i) => M.order[i] === o)).filter(i => i >= 0);
   const second = r.d2.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0])[1][1];
   const ph = r.phi[ti], tg = M.order[ti], SH = shares(ph), idx = ph.map((_, j) => j).sort((a, b) => Math.abs(ph[b]) - Math.abs(ph[a]));
   const shown = showAll ? idx : idx.slice(0, TOP_N);
   const mx = Math.max(...idx.map(j => Math.abs(ph[j])), 0.3);
   const Q = k => all.find(q => q.k === k);
-  const reason = j => { const q = Q(M.features[j]), v = ph[j], w = Math.abs(v) / mx * 50, pos = v >= 0;
-    return `<li class="rs"><div class="rname">${tr(q.s)}<small>${showVal(q, A[q.k])}</small></div>
-      <div class="rbar" title="SHAP ${num(v, 2)}"><i style="width:${w.toFixed(1)}%;${pos ? 'left:50%' : `left:${(50 - w).toFixed(1)}%`};background:${pos ? PC[tg] : 'var(--away)'}"></i></div>
-      <div class="rpct ${pos ? '' : 'neg'}" style="${pos ? `color:${PC[tg]}` : ''}">${num(SH[j], 1)}%</div></li>`; };
+  const pct = (v, d, a) => a ? `<span data-count="${v}" data-dec="${d}">${num(0, d)}%</span>` : `${num(v, d)}%`;
+  const reason = (j, n) => { const q = Q(M.features[j]), v = ph[j], w = Math.abs(v) / mx * 50, pos = v >= 0, open = openRow === j;
+    return `<li class="rs${open ? ' open' : ''}" style="--d:${Math.min(n, 12) * 45}ms">
+      <button type="button" class="rrow" data-r="${j}" aria-expanded="${open}" aria-controls="rd-${j}">
+        <span class="rname">${tr(q.s)}<small>${showVal(q, A[q.k])}</small></span>
+        <span class="rbar" title="SHAP ${num(v, 2)}"><i style="--w:${w.toFixed(1)}%;--l:${(pos ? 50 : 50 - w).toFixed(1)}%;background:${pos ? PC[tg] : 'var(--away)'}"></i></span>
+        <span class="rpct ${pos ? '' : 'neg'}" style="${pos ? `color:${PC[tg]}` : ''}">${num(SH[j], 1)}%</span></button>
+      <div class="rdet" id="rd-${j}"${open ? '' : ' hidden'}>
+        <dl><div><dt>${s.rowAnswer}</dt><dd>${showVal(q, A[q.k])}</dd></div><div><dt>${s.rowShap}</dt><dd>${num(v, 3)}</dd></div>
+        <div><dt>${s.rowShare}</dt><dd>${num(SH[j], 1)}%</dd></div><div><dt></dt><dd class="${pos ? '' : 'muted'}" style="${pos ? `color:${PC[tg]}` : ''}">${pos ? s.rowTowards(PN(tg)) : s.rowAway}</dd></div></dl>
+        <button type="button" class="link" data-go="${q.k}">${s.rowChange}</button></div></li>`; };
   const pos = idx.filter(j => ph[j] > 0.05).slice(0, 3), neg = idx.filter(j => ph[j] < -0.05).slice(0, 2);
   const nm = j => { const q = Q(M.features[j]); return `<b>${tr(q.s)}</b> (${showVal(q, A[q.k])}, ${num(SH[j], 1)}%)`; };
   const list = a => a.map(nm).join(', ');
   const isG = ti === r.gi, total = ph.reduce((a, v) => a + v, 0), base = M.shap_base_values[ti];
+  const all3 = anim === 'all';
 
-  box.innerHTML = `${test}<h2 class="rtitle" id="resultTitle">${s.resultTitle}</h2>
-    <div class="verdict p${g}">
-      <p class="vlabel">${s.verdictLabel}</p>
-      <div class="vrow"><p class="vname">${PN(g)}</p><p class="vpct"><b>${num(U[r.gi], 0)}%</b> ${s.matchThis}</p></div>
-      ${L === 'bn' ? `<p class="ven">${esc(M.groups[r.gi])}</p>` : ''}
-      <p class="vtext">${s.profileText[g]}</p>
-    </div>${flash}
-    <h3>${s.matchTitle}</h3>
-    <div class="gauge" aria-hidden="true">${byOrder.map(i => `<i class="seg p${M.order[i]}${i === r.gi ? ' on' : ''}" style="flex-grow:${Math.max(U[i], 0.5).toFixed(2)}"></i>`).join('')}</div>
-    <ul class="legend">${byOrder.map(i => `<li class="${i === r.gi ? 'on' : ''}"><span class="sw p${M.order[i]}"></span><span>${PN(M.order[i])}</span><span class="lv">${num(U[i], 1)}%</span></li>`).join('')}</ul>
-    <p class="muted small">${s.matchNote(PN(M.order[second]))}</p>
-    <h3>${s.reasonsTitle}</h3>
-    <div class="seg3" role="tablist">${byOrder.map(i => `<button type="button" role="tab" data-t="${i}" aria-selected="${i === ti}" class="p${M.order[i]}">${i === r.gi ? s.why(PN(M.order[i])) : s.whyNot(PN(M.order[i]))}</button>`).join('')}</div>
-    <div class="axis" aria-hidden="true"><span><i style="background:${PC[tg]}"></i>${s.axisR(PN(tg))}</span><span><i style="background:var(--away)"></i>${s.axisL}</span></div>
-    <ol class="reasons">${shown.map(reason).join('')}</ol>
-    ${idx.length > TOP_N ? `<button type="button" class="link" id="more">${showAll ? s.showLess : s.showAll(num(idx.length))}</button>` : ''}
-    <div class="why"><p>${pos.length ? s.pulledMost(!isG, PN(tg), list(pos)) : s.pulledNone(PN(tg))}</p>${neg.length ? `<p>${s.pulledAway(list(neg))}</p>` : ''}</div>
-    <p class="muted small">${s.shareNote} ${s.whatIf}</p>
-    <details><summary>${s.howTitle}</summary>
-      <p class="muted small">${s.how1}</p>
-      <p class="formula">φ<sub>kj</sub> = 2 (c<sub>kj</sub> − c̄<sub>j</sub>) · z<sub>j</sub></p>
-      <p class="muted small">${s.how2(num(base, 2), num(total, 2), num(base + total, 2))}</p>
-      <p class="muted small">${s.how3}</p><p class="muted small">${s.how4}</p></details>
-    <div class="acts"><button class="btn primary" type="button" id="print">${s.print}</button><button class="btn" type="button" id="copy">${s.copy}</button></div>
-    <textarea id="copyBox" readonly hidden aria-label="${s.summaryLabel}"></textarea>`;
-  mobileBar(true, g, U[r.gi]);
+  box.innerHTML = `${test}<div class="rgrid">
+    <div class="rcol">
+      <div class="verdict p${g}">
+        <p class="vlabel">${s.verdictLabel}</p>
+        <div class="vrow"><p class="vname">${PN(g)}</p><p class="vpct"><b>${pct(U[r.gi], 0, all3)}</b> ${s.matchThis}</p></div>
+        ${L === 'bn' ? `<p class="ven">${esc(M.groups[r.gi])}</p>` : ''}
+        <p class="vtext">${s.profileText[g]}</p>
+      </div>${flash}
+      <h2 class="h">${s.cardsTitle}</h2>
+      <p class="muted small">${s.cardsHint}</p>
+      <div class="pcards${all3 ? '' : ' go'}" id="pcards" role="tablist" aria-label="${s.cardsTitle}">${byOrder.map((i, n) => `
+        <button type="button" role="tab" class="pcard p${M.order[i]}" data-t="${i}" aria-selected="${i === ti}" style="--d:${n * 90}ms">
+          <span class="pc-top"><span class="pc-name">${PN(M.order[i])}</span>${i === r.gi ? `<span class="pc-tag">${s.thisPatient}</span>` : ''}</span>
+          <span class="pc-pct">${pct(U[i], 1, all3)}</span>
+          <span class="pc-bar"><i style="--w:${U[i].toFixed(1)}%"></i></span>
+          <span class="pc-q">${i === r.gi ? s.why(PN(M.order[i])) : s.whyNot(PN(M.order[i]))}</span>
+        </button>`).join('')}</div>
+      <p class="muted small">${s.matchNote(PN(M.order[second]))}</p>
+      <div class="acts"><button class="btn primary" type="button" id="print">${s.print}</button><button class="btn" type="button" id="copy">${s.copy}</button></div>
+      <textarea id="copyBox" readonly hidden aria-label="${s.summaryLabel}"></textarea>
+    </div>
+    <div class="rcol">
+      <div class="rsheet p${tg}">
+        <h2 class="h">${isG ? s.why(PN(tg)) : s.whyNot(PN(tg))}</h2>
+        <div class="axis" aria-hidden="true"><span><i style="background:${PC[tg]}"></i>${s.axisR(PN(tg))}</span><span><i style="background:var(--away)"></i>${s.axisL}</span></div>
+        <ol class="reasons${anim ? '' : ' go'}" id="reasons">${shown.map(reason).join('')}</ol>
+        <p class="muted small rhint">${s.rowOpen}</p>
+        ${idx.length > TOP_N ? `<button type="button" class="link" id="more">${showAll ? s.showLess : s.showAll(num(idx.length))}</button>` : ''}
+        <div class="why"><p>${pos.length ? s.pulledMost(!isG, PN(tg), list(pos)) : s.pulledNone(PN(tg))}</p>${neg.length ? `<p>${s.pulledAway(list(neg))}</p>` : ''}</div>
+        <p class="muted small">${s.shareNote} ${s.whatIf}</p>
+        <details><summary>${s.howTitle}</summary>
+          <p class="muted small">${s.how1}</p>
+          <p class="formula">φ<sub>kj</sub> = 2 (c<sub>kj</sub> − c̄<sub>j</sub>) · z<sub>j</sub></p>
+          <p class="muted small">${s.how2(num(base, 2), num(total, 2), num(base + total, 2))}</p>
+          <p class="muted small">${s.how3}</p><p class="muted small">${s.how4}</p></details>
+      </div>
+    </div></div>`;
+  if (anim) { go($('reasons')); if (all3) { go($('pcards')); countUp(box); } }
   drawReport(r, g, U, all);
+}
+function drawMini() {
+  const s = S(), m = $('mini');
+  if (!M) { m.innerHTML = ''; return; }
+  const left = QS().filter(q => !answered(q));
+  if (left.length) { m.innerHTML = `<p class="mt">${s.miniTitle}</p><p class="muted small">${s.miniLeft(left.length === 1 && L === 'en' ? 1 : num(left.length))}</p>`; return; }
+  const r = calc(), g = M.order[r.gi], U = memb(r.d2);
+  m.innerHTML = `<p class="mt">${s.miniTitle}</p><a class="mchip p${g}" href="#result"><span class="mname">${PN(g)}</span><span class="mpct">${num(U[r.gi], 0)}%</span><span class="mgo">${s.miniOpen}</span></a>`;
 }
 function summaryText() {
   const s = S(), r = calc(), g = M.order[r.gi], ph = r.phi[r.gi], SH = shares(ph), U = memb(r.d2), all = QS();
@@ -299,9 +378,16 @@ function drawReport(r, g, U, all) {
 $('result').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   const s = S();
-  if (t.dataset.t !== undefined) { tab = Number(t.dataset.t); drawResult(); document.querySelector(`.seg3 [data-t="${tab}"]`)?.focus(); return; }
+  if (t.dataset.t !== undefined) { tab = Number(t.dataset.t); openRow = null; drawResult('reasons'); document.querySelector(`.pcard[data-t="${tab}"]`)?.focus(); return; }
   if (t.dataset.go) { goTo(t.dataset.go); return; }
-  if (t.id === 'more') { showAll = !showAll; drawResult(); $('more')?.focus(); return; }
+  if (t.dataset.r !== undefined) {
+    const j = Number(t.dataset.r), li = t.closest('.rs'), det = li.querySelector('.rdet'), open = openRow !== j;
+    document.querySelectorAll('.rs.open').forEach(x => { x.classList.remove('open'); x.querySelector('.rdet').hidden = true; x.querySelector('.rrow').setAttribute('aria-expanded', 'false'); });
+    openRow = open ? j : null;
+    if (open) { li.classList.add('open'); det.hidden = false; t.setAttribute('aria-expanded', 'true'); }
+    return;
+  }
+  if (t.id === 'more') { showAll = !showAll; drawResult('reasons'); $('more')?.focus(); return; }
   if (t.id === 'print') { window.print(); return; }
   if (t.id === 'copy') {
     const txt = summaryText(), box = $('copyBox'); box.value = txt;
@@ -312,21 +398,95 @@ $('result').addEventListener('click', async e => {
 $('secList').addEventListener('click', e => {
   const a = e.target.closest('a'); if (!a) return; e.preventDefault();
   const sec = document.querySelector(a.getAttribute('href'));
-  sec?.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+  sec?.scrollIntoView({behavior: reduce() ? 'auto' : 'smooth', block: 'start'});
   sec?.querySelector('input')?.focus({preventScroll: true});
 });
-// on phones, hide the bottom result bar while the full result is on screen
-if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => $('mbar').classList.toggle('away', e.isIntersecting)), {threshold: 0.05}).observe($('rail'));
-function update() { drawNav(); drawResult(); }
-function render() { tab = null; drawStatic(); drawSections(); drawNav(); drawResult(); }
+
+/* ---------- contributors ---------- */
+const initials = n => { const w = n.split(/\s+/).filter(x => !/^md\.?$/i.test(x)); return (w[0][0] + w[w.length - 1][0]).toUpperCase(); };
+function drawContrib(anim) {
+  const s = S(), el = $('contrib');
+  if (anim) el.classList.remove('go');
+  el.innerHTML = `<div class="phead"><h1 class="vhead" id="cHead">${s.cHead}</h1><p class="muted">${s.cLead}</p></div>
+    <div class="proj"><p class="plabel">${s.projLabel}</p><p class="ptitle" lang="en">${s.projTitle}</p><p class="pmeta">${s.projMeta}</p></div>
+    <h2 class="h">${s.teamTitle}</h2>
+    <div class="team">${s.people.map((p, i) => `<article class="person${i === 0 ? ' lead' : ''}" style="--d:${i * 110}ms">
+      <div class="ptop"><span class="avatar" aria-hidden="true">${initials(p.name)}</span><div><h3 lang="en">${p.name}</h3><p class="role">${p.role}</p></div></div>
+      <p class="org">${p.org}</p>
+      <ul class="did">${p.did.map((d, k) => `<li style="--k:${i * 110 + 200 + k * 70}ms"><i class="box on" aria-hidden="true"></i>${d}</li>`).join('')}</ul></article>`).join('')}</div>
+    <div class="cgrid">
+      <section class="thanks"><h2 class="h">${s.thanksTitle}</h2><ul>${s.thanks.map(t => `<li><b>${t[0]}</b><span>${t[1]}</span></li>`).join('')}</ul></section>
+      <section class="about"><h2 class="h">${s.aboutTitle}</h2><ul>${s.about.map(t => `<li>${t}</li>`).join('')}</ul></section>
+    </div>`;
+  if (anim) go(el); else el.classList.add('go');
+}
+
+/* ---------- pages (menu) ---------- */
+function placeInk() {
+  const a = document.querySelector('.menu .tab[aria-current="page"]'), ink = $('ink');
+  if (!a) { ink.style.opacity = 0; return; }
+  ink.style.opacity = 1; ink.style.width = a.offsetWidth + 'px'; ink.style.transform = `translateX(${a.offsetLeft}px)`;
+}
+function setMenu() {
+  document.querySelectorAll('.menu .tab').forEach(a => { if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  placeInk();
+}
+function show(v, after) {
+  if (!VIEWS.includes(v)) v = 'questions';
+  const first = view === null;
+  if (v === view) { after && after(); return; }
+  const from = VIEWS.indexOf(view), to = VIEWS.indexOf(v);
+  if (view === 'questions') qScroll = window.scrollY;
+  const swap = () => {
+    document.querySelectorAll('.view').forEach(sec => { sec.hidden = sec.dataset.view !== v; });
+    view = v; setMenu(); hideToast();
+    if (v === 'result') drawResult('all');
+    if (v === 'contributors') drawContrib(true);
+    if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
+    if (after) after(); else window.scrollTo({top: v === 'questions' ? qScroll : 0});
+  };
+  document.documentElement.dataset.dir = to >= from ? 'fwd' : 'back';
+  if (!first && !reduce() && document.startViewTransition) document.startViewTransition(swap);
+  else {
+    swap();
+    if (!first && !reduce()) { const sec = $('view-' + v); sec.classList.remove('enter'); void sec.offsetWidth; sec.classList.add('enter'); }
+  }
+}
+window.addEventListener('hashchange', () => {
+  const h = location.hash.slice(1);
+  if (VIEWS.includes(h)) show(h);
+  else if (h.startsWith('q-') || h.startsWith('sec-')) { /* in-page anchors of the form */ }
+});
+window.addEventListener('resize', () => requestAnimationFrame(placeInk));
+document.fonts?.ready?.then(placeInk);
+
+/* ---------- "all answered" toast ---------- */
+function showToast() {
+  const t = $('toast'); clearTimeout(toastTimer);
+  t.hidden = false; t.classList.remove('in'); void t.offsetWidth; t.classList.add('in');
+  toastTimer = setTimeout(hideToast, 9000);
+}
+function hideToast() { const t = $('toast'); clearTimeout(toastTimer); if (t.hidden) return; t.classList.remove('in'); setTimeout(() => { if (!t.classList.contains('in')) t.hidden = true; }, reduce() ? 0 : 260); }
+$('toastGo').addEventListener('click', () => show('result'));
+$('toastX').addEventListener('click', hideToast);
+
+function update() {
+  drawNav(); drawResult(); drawMini();
+  const c = complete();
+  if (c && !wasComplete && view === 'questions') { $('toast').querySelector('.tdot').style.background = PC[M.order[calc().gi]]; showToast(); }
+  if (!c) hideToast();
+  wasComplete = c;
+}
+function render() { tab = null; drawStatic(); drawSections(); drawNav(); drawResult(); drawMini(); drawContrib(); wasComplete = complete(); }
 
 render();
+show(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'questions');
 fetch(MODEL_URL, {cache: 'no-cache'})
   .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(loadModel)
   .catch(() => {
     /* fallback: copy of the model in model/hrqol_cluster_model.js (works when opened as a local file) */
     if (window.HRQOL_MODEL) { try { loadModel(window.HRQOL_MODEL); return; } catch (e) {} }
-    modelState = 'missing'; drawResult();
+    modelState = 'missing'; drawResult(view === 'result' ? 'all' : undefined);
   });
 }

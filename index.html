@@ -2,7 +2,7 @@
 <html lang="bn">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>HRQoL প্রোফাইল যাচাই</title>
 <meta name="description" content="Research tool that places a breast cancer patient in a health-related quality of life (HRQoL) profile and explains the result with SHAP (Bangla and English).">
 <meta name="theme-color" content="#18262e">
@@ -12,14 +12,33 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<a class="skip" href="#sections" id="skip"></a>
+<a class="skip" href="#views" id="skip"></a>
 
 <header class="bar">
   <div class="bar-in">
-    <div class="brand">
+    <a class="brand" href="#questions" aria-label="HRQoL">
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="26" height="6" rx="1.5" class="m0"/><rect x="3" y="13" width="26" height="6" rx="1.5" class="m1"/><rect x="3" y="22" width="26" height="6" rx="1.5" class="m2"/></svg>
-      <div><h1 id="title"></h1><p id="subtitle"></p></div>
-    </div>
+      <span class="brand-t"><span class="brand-h" id="title"></span><span class="brand-s" id="subtitle"></span></span>
+    </a>
+
+    <nav class="menu" id="menu" aria-labelledby="menuLabel">
+      <span class="sr" id="menuLabel"></span>
+      <a href="#questions" data-view="questions" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+        <span class="tl" id="menuQ"></span>
+      </a>
+      <a href="#result" data-view="result" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>
+        <span class="tl" id="menuR"></span>
+        <span class="badge" id="badge" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" class="bg"/><circle cx="10" cy="10" r="7.5" class="fg" id="badgeRing"/></svg><i id="badgeDot"></i></span>
+      </a>
+      <a href="#contributors" data-view="contributors" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.5 14.6c2.6-.4 4.6 1.2 5 4.4"/></svg>
+        <span class="tl" id="menuC"></span>
+      </a>
+      <span class="ink" id="ink" aria-hidden="true"></span>
+    </nav>
+
     <div class="bar-actions">
       <div class="lang" role="group" aria-label="ভাষা / Language">
         <button type="button" data-lang="bn" aria-pressed="true">বাংলা</button><button type="button" data-lang="en" aria-pressed="false">English</button>
@@ -29,24 +48,40 @@
   </div>
 </header>
 
-<div class="layout">
-  <nav class="secnav" id="secnav" aria-labelledby="navTitle">
-    <h2 class="navtitle" id="navTitle"></h2>
-    <ol id="secList"></ol>
-    <div class="secprog"><span id="count"></span><div class="prog" aria-hidden="true"><i id="progBar"></i></div></div>
-  </nav>
+<main class="views" id="views" tabindex="-1">
 
-  <main class="sheet" id="sheet">
-    <div class="intro"><p id="lead"></p><p class="privacy" id="privacy"></p></div>
-    <div id="sections"></div>
-  </main>
+  <!-- 1. Questions -->
+  <section class="view" id="view-questions" data-view="questions" aria-labelledby="qHead">
+    <div class="qlayout">
+      <nav class="secnav" id="secnav" aria-labelledby="navTitle">
+        <h2 class="navtitle" id="navTitle"></h2>
+        <ol id="secList"></ol>
+        <div class="secprog"><span id="count"></span><div class="prog" aria-hidden="true"><i id="progBar"></i></div></div>
+        <div class="mini" id="mini" aria-live="polite"></div>
+      </nav>
+      <div class="sheet" id="sheet">
+        <div class="intro"><h1 class="vhead" id="qHead"></h1><p id="lead"></p><p class="privacy" id="privacy"></p></div>
+        <div id="sections"></div>
+        <div class="sheet-end" id="sheetEnd"></div>
+      </div>
+    </div>
+  </section>
 
-  <aside class="rail" id="rail" aria-labelledby="resultTitle">
-    <div class="slip" id="result" aria-live="polite"></div>
-  </aside>
-</div>
+  <!-- 2. Result analysis -->
+  <section class="view" id="view-result" data-view="result" aria-labelledby="rHead" hidden>
+    <div class="rpage">
+      <div class="phead"><h1 class="vhead" id="rHead"></h1><p class="muted" id="rLead"></p></div>
+      <div id="result" aria-live="polite"></div>
+    </div>
+  </section>
 
-<div class="mbar" id="mbar" hidden><span class="mdot" id="mdot"></span><span id="mtext"></span><button type="button" class="btn small" id="mgo"></button></div>
+  <!-- 3. Contributors -->
+  <section class="view" id="view-contributors" data-view="contributors" aria-labelledby="cHead" hidden>
+    <div class="cpage" id="contrib"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" hidden><span class="tdot" aria-hidden="true"></span><span id="toastText"></span><button type="button" class="btn primary small" id="toastGo"></button><button type="button" class="tclose" id="toastX"><span aria-hidden="true">×</span><span class="sr" id="toastXl"></span></button></div>
 
 <footer class="foot">
   <p id="footer"></p>

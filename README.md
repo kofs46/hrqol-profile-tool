@@ -26,13 +26,26 @@ calculations run in the browser. No answer leaves the user's device.
 
 ## How the tool is used
 
+The menu at the top has three pages (on phones it moves to a tab bar at the bottom of the screen):
+
+- **Questions**: the patient questionnaire.
+- **Result analysis**: the profile of the patient, the match with each profile and the reasons (SHAP).
+- **Contributors**: the project, the project team and acknowledgements.
+
+Each page has its own link (`#questions`, `#result`, `#contributors`), so the browser back button works.
+Motion is used for feedback (ticks, section stamps, bars and numbers that grow when the result opens, page
+changes); it is switched off when the device asks for reduced motion.
+
 - All questions are on one page, in five sections. The list on the left shows which sections are complete.
 - Yes/No questions are in a small table, and the EQ-5D-5L statements have a tick box on the right, as on the
   paper form. Arrow keys move between the options of a question, so the form can be filled with the keyboard.
-- The result panel stays on screen. Before all questions are answered it lists the questions that are left;
-  select a name to jump to that question.
-- When all questions are answered, the panel shows the profile, the match with each profile and the main
-  reasons (exact SHAP values). "Why not" tabs explain the other two profiles.
+- The list on the left also shows the result so far. When the last question is answered, a message offers to
+  open the result analysis.
+- Before all questions are answered, the Result analysis page lists the questions that are left; select a name
+  to jump to that question.
+- When all questions are answered, it shows the profile, the match with each profile and the main reasons
+  (exact SHAP values). Select another profile to see why the patient is not in it, and select a reason to see
+  the answer, its SHAP value and a link back to that question.
 - "Print report" prints a one-page summary for the patient file (or saves it as PDF from the print dialog).
 - "New patient" clears all answers. It asks for a second click so that answers are not lost by mistake.
 - Nothing is saved: the answers disappear when the tab is closed. Only the language choice is remembered.
