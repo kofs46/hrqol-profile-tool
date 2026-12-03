@@ -6,7 +6,7 @@ const MODEL_URL = 'model/hrqol_cluster_model.json';
 const GROUP_KEY = {'Favorable': 0, 'Fairly Favorable': 1, 'Non-Favorable': 2};
 const PC = ['var(--p0)', 'var(--p1)', 'var(--p2)'];
 const TOP_N = 6;
-const VIEWS = ['overview', 'questions', 'result', 'team', 'supervisor'];
+const VIEWS = ['overview', 'questions', 'result', 'team'];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const RING = 2 * Math.PI * 7.5;          // menu badge ring
 const BIG = 2 * Math.PI * 52;            // progress ring on the result page
@@ -93,7 +93,7 @@ function drawStatic() {
   const s = S();
   document.documentElement.lang = L;
   document.title = s.pageTitle;
-  for (const k of ['title', 'subtitle', 'lead', 'privacy', 'navTitle', 'footer', 'credit', 'menuLabel', 'menuO', 'menuQ', 'menuR', 'menuT', 'menuS', 'qHead', 'rHead', 'rLead'])
+  for (const k of ['title', 'subtitle', 'lead', 'privacy', 'navTitle', 'footer', 'credit', 'menuLabel', 'menuO', 'menuQ', 'menuR', 'menuT', 'qHead', 'rHead', 'rLead'])
     $(k).textContent = s[k];
   $('skip').textContent = s.skip;
   $('eqcredit').textContent = s.eq;
@@ -409,22 +409,31 @@ const person = (p, i, lead) => `<article class="person${lead ? ' lead' : ''}" st
       <p class="org">${p.org}</p>
       <ul class="did">${p.did.map((d, k) => `<li style="--k:${i * 110 + 200 + k * 70}ms"><i class="box on" aria-hidden="true"></i>${d}</li>`).join('')}</ul></article>`;
 function finish(el, anim) { if (anim) { el.classList.remove('go'); countUp(el); go(el); } else el.classList.add('go'); }
+const ICON = {
+  lab: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  hosp: '<path d="M4 21V6l8-3 8 3v15"/><path d="M10 21v-5h4v5M12 7v5M9.5 9.5h5"/>',
+  people: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M15.5 14.6c2.6-.4 4.6 1.2 5 4.4"/>',
+  hand: '<path d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5a7 7 0 0 1-5.6-2.8L3.5 15a1.6 1.6 0 0 1 2.4-2.1L7 14"/>',
+  doc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  uni: '<path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v4.5c1.4 1.6 3.3 2.5 5.5 2.5s4.1-.9 5.5-2.5V11"/>'};
+const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+const pcard = (p, i, cls) => `<article class="pc2 ${cls}" style="--d:${i * 120}ms">
+    <div class="pc2-top"><span class="av2" aria-hidden="true"><span>${initials(p.name)}</span></span>
+      <div><span class="chip">${p.role}</span><h3 lang="en">${p.name}</h3></div></div>
+    <p class="org">${p.org}</p>
+    <ul class="did">${p.did.map((d, k) => `<li style="--k:${i * 120 + 260 + k * 70}ms"><i class="box on" aria-hidden="true"></i>${d}</li>`).join('')}</ul></article>`;
 function drawTeam(anim) {
-  const s = S(), el = $('team');
-  el.innerHTML = `<div class="phead"><p class="kick">${s.teamTag}</p><h1 class="vhead" id="tHead">${s.tHead}</h1><p class="muted">${s.tLead}</p></div>
-    <div class="proj card"><p class="plabel">${s.projLabel}</p><p class="ptitle" lang="en">${s.projTitle}</p><p class="pmeta">${s.projMeta}</p></div>
-    <div class="team one">${person(s.people[0], 0, true)}</div>
-    <div class="cgrid">
-      <section class="thanks card"><h2 class="h">${s.thanksTitle}</h2><ul>${s.thanks.map(t => `<li><b>${t[0]}</b><span>${t[1]}</span></li>`).join('')}</ul></section>
-      <section class="about card"><h2 class="h">${s.aboutTitle}</h2><ul>${s.about.map(t => `<li>${t}</li>`).join('')}</ul></section>
-    </div>`;
-  finish(el, anim);
-}
-function drawSup(anim) {
-  const s = S(), el = $('supervisor');
-  el.innerHTML = `<div class="phead"><h1 class="vhead" id="sHead">${s.sHead}</h1><p class="muted">${s.sLead}</p></div>
-    <div class="team two">${person(s.people[1], 0, true)}${person(s.people[2], 1, false)}</div>
-    <div class="deptcard card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6"/><path d="M5 10v9h14v-9M9 19v-5h6v5"/></svg><div><b>${s.dept}</b><span>${s.uni}</span></div></div>`;
+  const s = S(), el = $('team'), P = s.people, TI = ['hosp', 'people', 'hand', 'doc', 'uni'];
+  el.innerHTML = `<section class="thero card">
+      <div><p class="kick">${s.teamTag}</p><h1 class="vhead" id="tHead">${s.tHead}</h1><p class="hlead">${s.tLead}</p></div>
+      <div class="tproj"><p class="plabel">${s.projLabel}</p><p class="ptitle" lang="en">${s.projTitle}</p><p class="pmeta">${s.projMeta}</p></div>
+    </section>
+    <h2 class="h sec2">${s.supTitle}</h2>
+    <div class="tgrid sup">${pcard(P[1], 0, 'r-sup')}${pcard(P[2], 1, 'r-co')}</div>
+    <h2 class="h sec2">${s.resTitle}</h2>
+    <div class="tgrid">${pcard(P[0], 2, 'r-me wide')}</div>
+    <h2 class="h sec2">${s.thanksTitle}</h2>
+    <div class="thx">${s.thanks.map((t, k) => `<div class="thx-i card" style="--d:${400 + k * 70}ms"><span class="ti">${ico(TI[k])}</span><div><b>${t[0]}</b><span>${t[1]}</span></div></div>`).join('')}</div>`;
   finish(el, anim);
 }
 const VAS = [74.84, 66.92, 60.93], LSS = [9.09, 17.11, 21.85];
@@ -460,7 +469,7 @@ function drawOverview(anim) {
   }));
   finish(el, anim);
 }
-function drawPages() { drawOverview(); drawTeam(); drawSup(); }
+function drawPages() { drawOverview(); drawTeam(); }
 
 /* ---------- pages (menu) ---------- */
 function placeInk() {
@@ -486,7 +495,6 @@ function show(v, after) {
     if (v === 'result') drawResult('all');
     if (v === 'overview') drawOverview(true);
     if (v === 'team') drawTeam(true);
-    if (v === 'supervisor') drawSup(true);
     if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
     if (after) after(); else window.scrollTo({top: v === 'questions' ? qScroll : 0});
   };
@@ -498,7 +506,7 @@ function show(v, after) {
   }
 }
 window.addEventListener('hashchange', () => {
-  const h = location.hash.slice(1);
+  let h = location.hash.slice(1); if (h === 'supervisor') h = 'team';
   if (VIEWS.includes(h)) show(h);
   else if (h.startsWith('q-') || h.startsWith('sec-')) { /* in-page anchors of the form */ }
 });
