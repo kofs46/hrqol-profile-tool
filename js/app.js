@@ -6,7 +6,7 @@ const MODEL_URL = 'model/hrqol_cluster_model.json';
 const GROUP_KEY = {'Favorable': 0, 'Fairly Favorable': 1, 'Non-Favorable': 2};
 const PC = ['var(--p0)', 'var(--p1)', 'var(--p2)'];
 const TOP_N = 6;
-const VIEWS = ['questions', 'result', 'contributors'];
+const VIEWS = ['overview', 'questions', 'result', 'team', 'supervisor'];
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const RING = 2 * Math.PI * 7.5;          // menu badge ring
 const BIG = 2 * Math.PI * 52;            // progress ring on the result page
@@ -93,7 +93,7 @@ function drawStatic() {
   const s = S();
   document.documentElement.lang = L;
   document.title = s.pageTitle;
-  for (const k of ['title', 'subtitle', 'lead', 'privacy', 'navTitle', 'footer', 'credit', 'menuLabel', 'menuQ', 'menuR', 'menuC', 'qHead', 'rHead', 'rLead'])
+  for (const k of ['title', 'subtitle', 'lead', 'privacy', 'navTitle', 'footer', 'credit', 'menuLabel', 'menuO', 'menuQ', 'menuR', 'menuT', 'menuS', 'qHead', 'rHead', 'rLead'])
     $(k).textContent = s[k];
   $('skip').textContent = s.skip;
   $('eqcredit').textContent = s.eq;
@@ -195,7 +195,7 @@ function refreshNote(k) { if (!k) return; const q = QS().find(x => x.k === k); i
 document.querySelector('.lang').addEventListener('click', e => {
   const b = e.target.closest('button[data-lang]'); if (!b || b.dataset.lang === L) return;
   L = b.dataset.lang; try { localStorage.setItem('hrqol_lang', L); } catch (err) {}
-  drawStatic(); drawSections(); doneSecs = new Set([...doneSecs]); drawNav(); drawResult(); drawMini(); drawContrib();
+  drawStatic(); drawSections(); doneSecs = new Set([...doneSecs]); drawNav(); drawResult(); drawMini(); drawPages();
 });
 $('newBtn').addEventListener('click', () => {
   const b = $('newBtn');
@@ -404,35 +404,78 @@ $('secList').addEventListener('click', e => {
 
 /* ---------- contributors ---------- */
 const initials = n => { const w = n.split(/\s+/).filter(x => !/^md\.?$/i.test(x)); return (w[0][0] + w[w.length - 1][0]).toUpperCase(); };
-function drawContrib(anim) {
-  const s = S(), el = $('contrib');
-  if (anim) el.classList.remove('go');
-  el.innerHTML = `<div class="phead"><h1 class="vhead" id="cHead">${s.cHead}</h1><p class="muted">${s.cLead}</p></div>
-    <div class="proj"><p class="plabel">${s.projLabel}</p><p class="ptitle" lang="en">${s.projTitle}</p><p class="pmeta">${s.projMeta}</p></div>
-    <h2 class="h">${s.teamTitle}</h2>
-    <div class="team">${s.people.map((p, i) => `<article class="person${i === 0 ? ' lead' : ''}" style="--d:${i * 110}ms">
+const person = (p, i, lead) => `<article class="person${lead ? ' lead' : ''}" style="--d:${i * 110}ms">
       <div class="ptop"><span class="avatar" aria-hidden="true">${initials(p.name)}</span><div><h3 lang="en">${p.name}</h3><p class="role">${p.role}</p></div></div>
       <p class="org">${p.org}</p>
-      <ul class="did">${p.did.map((d, k) => `<li style="--k:${i * 110 + 200 + k * 70}ms"><i class="box on" aria-hidden="true"></i>${d}</li>`).join('')}</ul></article>`).join('')}</div>
+      <ul class="did">${p.did.map((d, k) => `<li style="--k:${i * 110 + 200 + k * 70}ms"><i class="box on" aria-hidden="true"></i>${d}</li>`).join('')}</ul></article>`;
+function finish(el, anim) { if (anim) { el.classList.remove('go'); countUp(el); go(el); } else el.classList.add('go'); }
+function drawTeam(anim) {
+  const s = S(), el = $('team');
+  el.innerHTML = `<div class="phead"><p class="kick">${s.teamTag}</p><h1 class="vhead" id="tHead">${s.tHead}</h1><p class="muted">${s.tLead}</p></div>
+    <div class="proj card"><p class="plabel">${s.projLabel}</p><p class="ptitle" lang="en">${s.projTitle}</p><p class="pmeta">${s.projMeta}</p></div>
+    <div class="team one">${person(s.people[0], 0, true)}</div>
     <div class="cgrid">
-      <section class="thanks"><h2 class="h">${s.thanksTitle}</h2><ul>${s.thanks.map(t => `<li><b>${t[0]}</b><span>${t[1]}</span></li>`).join('')}</ul></section>
-      <section class="about"><h2 class="h">${s.aboutTitle}</h2><ul>${s.about.map(t => `<li>${t}</li>`).join('')}</ul></section>
+      <section class="thanks card"><h2 class="h">${s.thanksTitle}</h2><ul>${s.thanks.map(t => `<li><b>${t[0]}</b><span>${t[1]}</span></li>`).join('')}</ul></section>
+      <section class="about card"><h2 class="h">${s.aboutTitle}</h2><ul>${s.about.map(t => `<li>${t}</li>`).join('')}</ul></section>
     </div>`;
-  if (anim) go(el); else el.classList.add('go');
+  finish(el, anim);
 }
+function drawSup(anim) {
+  const s = S(), el = $('supervisor');
+  el.innerHTML = `<div class="phead"><h1 class="vhead" id="sHead">${s.sHead}</h1><p class="muted">${s.sLead}</p></div>
+    <div class="team two">${person(s.people[1], 0, true)}${person(s.people[2], 1, false)}</div>
+    <div class="deptcard card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6"/><path d="M5 10v9h14v-9M9 19v-5h6v5"/></svg><div><b>${s.dept}</b><span>${s.uni}</span></div></div>`;
+  finish(el, anim);
+}
+const VAS = [74.84, 66.92, 60.93], LSS = [9.09, 17.11, 21.85];
+function gauge(v, i) {
+  return `<svg class="gauge" viewBox="0 0 120 70" aria-hidden="true"><path d="M10 62 A50 50 0 0 1 110 62" class="gbg" pathLength="100"/>
+    <path d="M10 62 A50 50 0 0 1 110 62" class="gfg" pathLength="100" style="--v:${v};stroke:${PC[i]}"/></svg>`;
+}
+function drawOverview(anim) {
+  const s = S(), el = $('overview');
+  const NUMS = [[400, 0, ''], [23, 0, ''], [13, 0, ''], [0.937, 3, ''], [97.9, 1, '%']];
+  el.innerHTML = `<section class="hero card">
+      <div class="hero-t"><p class="kick">${s.oKicker}</p><h1 class="vhead" id="oHead">${s.oHead}</h1><p class="hlead">${s.oLead}</p>
+        <div class="acts"><a class="btn primary" href="#questions">${s.oStart}</a><a class="btn" href="#result">${s.oSee}</a></div></div>
+      <div class="hero-art" aria-hidden="true">${[0, 1, 2].map(i => `<span class="hbar b${i}" style="--d:${i * 120}ms"><i>${PN(i)}</i></span>`).join('')}</div>
+    </section>
+    <div class="ogrid">
+      <section class="card how"><div class="chead"><h2 class="h">${s.howTitle}</h2><span class="muted small">${s.howHint}</span></div>
+        <ol class="steps">${s.steps.map((st, k) => `<li><button type="button" class="step${k === 0 ? ' on' : ''}" data-step="${k}" aria-expanded="${k === 0}">
+          <span class="sno">${num(k + 1)}</span><span class="st">${st.t}</span></button><p class="sd"${k === 0 ? '' : ' hidden'}>${st.d}</p></li>`).join('')}</ol>
+        <div class="flow" aria-hidden="true"><span class="fdot"></span></div></section>
+      <section class="card nums"><h2 class="h">${s.numsTitle}</h2>
+        <div class="ngrid">${NUMS.map((n, k) => `<div class="nbox" style="--d:${k * 80}ms"><b><span data-count="${n[0]}" data-dec="${n[1]}" data-suf="${n[2]}">${num(n[0], n[1])}${n[2]}</span></b><span class="nl">${s.nums[k][0]}</span><span class="ns">${s.nums[k][1]}</span></div>`).join('')}</div></section>
+    </div>
+    <section class="profs"><div class="chead"><h2 class="h">${s.profTitle}</h2></div><p class="muted small">${s.profHint}</p>
+      <div class="pgrid">${[0, 1, 2].map(i => `<article class="card prof p${i}" style="--d:${i * 110}ms" tabindex="0">
+        <div class="ptop2"><span class="pdot"></span><h3>${PN(i)}</h3></div>
+        <div class="gwrap">${gauge(VAS[i], i)}<span class="gval"><b><span data-count="${VAS[i]}" data-dec="2" data-suf="">${num(VAS[i], 2)}</span></b><small>EQ-VAS</small></span></div>
+        <p class="lss">${s.lssLabel}: <b>${num(LSS[i], 2)}</b> <small class="muted">${s.lssNote}</small></p>
+        <p class="pmark">${s.profMark[i]}</p><p class="ptext muted small">${s.profileText[i]}</p></article>`).join('')}</div></section>`;
+  el.querySelectorAll('.step').forEach(b => b.addEventListener('click', () => {
+    el.querySelectorAll('.step').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-expanded', on); x.nextElementSibling.hidden = !on; });
+    el.querySelector('.flow').style.setProperty('--k', b.dataset.step);
+  }));
+  finish(el, anim);
+}
+function drawPages() { drawOverview(); drawTeam(); drawSup(); }
 
 /* ---------- pages (menu) ---------- */
 function placeInk() {
   const a = document.querySelector('.menu .tab[aria-current="page"]'), ink = $('ink');
   if (!a) { ink.style.opacity = 0; return; }
-  ink.style.opacity = 1; ink.style.width = a.offsetWidth + 'px'; ink.style.transform = `translateX(${a.offsetLeft}px)`;
+  ink.style.opacity = 1;
+  if (matchMedia('(min-width: 821px)').matches) { ink.style.width = ''; ink.style.height = a.offsetHeight + 'px'; ink.style.transform = `translateY(${a.offsetTop}px)`; }
+  else { ink.style.height = ''; ink.style.width = a.offsetWidth + 'px'; ink.style.transform = `translateX(${a.offsetLeft}px)`; }
 }
 function setMenu() {
   document.querySelectorAll('.menu .tab').forEach(a => { if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   placeInk();
 }
 function show(v, after) {
-  if (!VIEWS.includes(v)) v = 'questions';
+  if (!VIEWS.includes(v)) v = 'overview';
   const first = view === null;
   if (v === view) { after && after(); return; }
   const from = VIEWS.indexOf(view), to = VIEWS.indexOf(v);
@@ -441,7 +484,9 @@ function show(v, after) {
     document.querySelectorAll('.view').forEach(sec => { sec.hidden = sec.dataset.view !== v; });
     view = v; setMenu(); hideToast();
     if (v === 'result') drawResult('all');
-    if (v === 'contributors') drawContrib(true);
+    if (v === 'overview') drawOverview(true);
+    if (v === 'team') drawTeam(true);
+    if (v === 'supervisor') drawSup(true);
     if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
     if (after) after(); else window.scrollTo({top: v === 'questions' ? qScroll : 0});
   };
@@ -477,10 +522,10 @@ function update() {
   if (!c) hideToast();
   wasComplete = c;
 }
-function render() { tab = null; drawStatic(); drawSections(); drawNav(); drawResult(); drawMini(); drawContrib(); wasComplete = complete(); }
+function render() { tab = null; drawStatic(); drawSections(); drawNav(); drawResult(); drawMini(); drawPages(); wasComplete = complete(); }
 
 render();
-show(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'questions');
+show(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
 fetch(MODEL_URL, {cache: 'no-cache'})
   .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(loadModel)
