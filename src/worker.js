@@ -89,7 +89,7 @@ Result: ${profile}${shown && shown !== profile ? ` (shown on screen as "${shown}
 What this profile means: ${about}
 Answers that pulled her towards this profile most: ${toward.join('; ')}.
 ${away.length ? `Answers that pulled her away from it: ${away.join('; ')}.` : ''}
-In 4 to 6 short sentences, explain this result to the patient in a calm and kind way: what the profile means for daily life, and which of her answers mattered most. Say that these answers are linked to the profile, not the cause of it. Say that this is a research tool, not a diagnosis, and that she can talk with her doctor about it.`,
+In 4 to 6 short sentences, explain this result to the patient in a calm and kind way: what the profile means for daily life, and which of her answers mattered most. Describe the answers only as matching or being similar to patients in this profile (in Bangla, for example: "আপনার এই উত্তরগুলো এই প্রোফাইলের রোগীদের সাথে বেশি মেলে"). Never say that an answer caused, increased or reduced her problems. Say that this is a research tool, not a diagnosis, and that she can talk with her doctor about it.`,
     max_tokens: 380,
   };
 }
