@@ -7,8 +7,20 @@ The user answers 23 questions. The tool places the patient in the closest profil
 Fairly Favorable or Non-Favorable), shows the percentage match with each profile and shows the
 reasons with their percentage share (exact SHAP values). It does not show the study results.
 
-There is no server and no database. The model is a small JSON file that the page reads, and all
-calculations run in the browser. No answer leaves the user's device.
+There is no database. The model is a small JSON file that the page reads, and all profile
+calculations run in the browser. The answers are not saved anywhere.
+
+## AI help (optional)
+
+- **Explain** button next to each question: the AI explains the question in simple Bangla or English.
+  It is not shown for the EQ-5D-5L items, because their licensed wording must not be changed.
+- **The result in simple words** on the result page: the AI explains the profile and the main reasons.
+- Runs on **Cloudflare Workers AI** (free: 10,000 neurons per day; on the Workers Free plan it stops for
+  the day when the allowance is used and never bills). Code: `src/worker.js`, endpoint `POST /api/ai`.
+- Only the question text, or the profile with its top reasons, is sent. No name and no full answer sheet.
+- If the AI is not available (for example, the daily allowance is used up), the page says so and the
+  rest of the tool works as before.
+- Deploy with `npx wrangler deploy` (Workers AI needs no key; the `ai` binding is in `wrangler.jsonc`).
 
 ## Folder
 
@@ -16,6 +28,7 @@ calculations run in the browser. No answer leaves the user's device.
     css/style.css       design (light and dark mode, print layout for the report)
     js/i18n.js          all text and questions in Bangla and English
     js/app.js           model loading, calculation and explanation
+    src/worker.js       Cloudflare Worker: serves the site and the AI endpoint (/api/ai)
     fonts/              Hind Siliguri and Anek Bangla, served with the site (SIL Open Font License)
     model/              hrqol_cluster_model.json (final 23-feature model, Ward-initialised K-Means)
                         hrqol_cluster_model.js (copy of the same model, used when the page is opened as a local file)

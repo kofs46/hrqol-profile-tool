@@ -22,6 +22,66 @@ let M = null, A = {}, tab = null, prevG = null, bmiMode = 'wh', W = {w: '', h: '
     showAll = false, resetArmed = null, current = 0, view = null, openRow = null, wasComplete = false,
     doneSecs = new Set(), lastBadgeG = null, qScroll = 0, toastTimer = null;
 
+/* ---------- AI help (Cloudflare Workers AI through /api/ai in src/worker.js) ---------- */
+// AIQ: explanations of questions, by question and language (not about the patient, so kept until the tab closes)
+// AIR: explanation of the current result; it is dropped as soon as any answer or the language changes
+const AIQ = {}, aiOpen = new Set();
+let AIR = null;
+const SPARK = '<svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>';
+const noAI = q => q.col || q.type === 'vas';          // EQ-5D-5L wording must stay exactly as licensed
+const aiKey = k => k + '|' + L;
+async function callAI(body) {
+  const r = await fetch('/api/ai', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({...body, lang: L})});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.text) throw new Error(d.error || String(r.status));
+  return d.text;
+}
+function aiBody(st) {
+  const s = S();
+  if (!st || st.state === 'loading') return `<p class="aiload"><span class="aidots" aria-hidden="true"><i></i><i></i><i></i></span>${s.aiLoading}</p>`;
+  if (st.state === 'err') return `<p class="aierr">${s.aiFail}</p><button type="button" class="link" data-retry="1">${s.aiRetry}</button>`;
+  return `${st.text.split(/\n+/).map(t => `<p>${esc(t)}</p>`).join('')}<p class="ainote">${s.aiNote}</p>`;
+}
+function aiQ(q) {
+  if (noAI(q)) return '';
+  const s = S(), open = aiOpen.has(q.k);
+  if (open && !AIQ[aiKey(q.k)]) queueMicrotask(() => explainQ(q.k));
+  return `<div class="aiq"><button type="button" class="aibtn" data-ai="${q.k}" aria-expanded="${open}" aria-controls="ai-${q.k}" aria-label="${esc(s.aiAskFor(tr(q.s)))}">${SPARK}<span>${open ? s.aiHide : s.aiAsk}</span></button>
+    <div class="aibox" id="ai-${q.k}" aria-live="polite"${open ? '' : ' hidden'}>${aiBody(AIQ[aiKey(q.k)])}</div></div>`;
+}
+function paintQ(k) { const b = $('ai-' + k); if (b) b.innerHTML = aiBody(AIQ[aiKey(k)]); }
+function explainQ(k) {
+  const q = QS().find(x => x.k === k); if (!q || noAI(q)) return;
+  const key = aiKey(k);
+  AIQ[key] = {state: 'loading'}; paintQ(k);
+  callAI({mode: 'question', k, text: tr(q.t), options: q.o ? opts(q).map(o => o[1]) : []})
+    .then(t => { AIQ[key] = {state: 'ok', text: t}; })
+    .catch(() => { AIQ[key] = {state: 'err'}; })
+    .finally(() => paintQ(k));
+}
+const resSig = () => L + JSON.stringify(M.features.map(f => A[f]));
+function aiResHTML() {
+  const s = S(), st = AIR && AIR.sig === resSig() ? AIR : null;
+  const body = !st ? `<button type="button" class="btn aibig" id="aiRes">${SPARK}<span>${s.aiResBtn}</span></button>`
+    : st.state === 'loading' ? aiBody(st)
+    : st.state === 'err' ? `<p class="aierr">${s.aiFail}</p><button type="button" class="link" id="aiRes">${s.aiRetry}</button>`
+    : `${aiBody(st)}<button type="button" class="link" id="aiRes">${s.aiAgain}</button>`;
+  return `<h2 class="h">${SPARK}${s.aiResTitle}</h2><p class="muted small">${s.aiResLead}</p><div class="aibox res" aria-live="polite">${body}</div>`;
+}
+function paintRes() { const c = $('aiCard'); if (c) c.innerHTML = aiResHTML(); }
+function explainResult() {
+  if (!complete()) return;
+  const r = calc(), g = M.order[r.gi], ph = r.phi[r.gi], SH = shares(ph), U = memb(r.d2), all = QS(), sig = resSig();
+  const idx = ph.map((_, j) => j).sort((a, b) => Math.abs(ph[b]) - Math.abs(ph[a]));
+  const item = j => { const q = all.find(x => x.k === M.features[j]); return {name: tr(q.s), answer: String(showVal(q, A[q.k])), share: Math.round(SH[j] * 10) / 10}; };
+  AIR = {sig, state: 'loading'}; paintRes();
+  callAI({mode: 'result', profile: M.groups[r.gi], shown: PN(g), match: Math.round(U[r.gi]), about: S().profileText[g],
+    toward: idx.filter(j => ph[j] > 0.05).slice(0, 3).map(item), away: idx.filter(j => ph[j] < -0.05).slice(0, 2).map(item)})
+    .then(t => { if (AIR?.sig === sig) AIR = {sig, state: 'ok', text: t}; })
+    .catch(() => { if (AIR?.sig === sig) AIR = {sig, state: 'err'}; })
+    .finally(paintRes);
+}
+
 /* ---------- model: model/hrqol_cluster_model.json from the Kaggle run (Website_Model folder) ---------- */
 function checkModel(m) {
   for (const k of ['features', 'scaler_mean', 'scaler_scale', 'centroids_scaled', 'shap_base_values', 'groups'])
@@ -59,7 +119,7 @@ const radio = (q, v, extra = '') => `<input type="radio" name="${q.k}" value="${
 
 function qHTML(q) {
   const s = S(), note = `<div class="nslot" id="n-${q.k}">${rangeNote(q)}</div>`;
-  if (q.type === 'num') return `<div class="q" id="q-${q.k}"><label class="qt" for="in-${q.k}">${tr(q.t)}</label>
+  if (q.type === 'num') return `<div class="q" id="q-${q.k}"><label class="qt" for="in-${q.k}">${tr(q.t)}</label>${aiQ(q)}
     <div class="field"><input type="number" id="in-${q.k}" data-k="${q.k}" min="${q.min}" max="${q.max}" step="${q.step}" inputmode="numeric" value="${answered(q) ? A[q.k] : ''}"><span class="unit">${tr(q.unit)}</span></div>${note}</div>`;
   if (q.type === 'bmi') {
     const body = bmiMode === 'wh'
@@ -69,7 +129,7 @@ function qHTML(q) {
          <button class="link" type="button" id="bmiSwap">${s.bmiDirect}</button>`
       : `<div class="field"><label class="sub" for="in-BMI">BMI</label><input type="number" id="in-BMI" data-k="BMI" min="10" max="60" step="0.1" inputmode="decimal" value="${answered(q) ? A.BMI : ''}"><span class="unit">kg/m²</span></div>
          <button class="link" type="button" id="bmiSwap">${s.bmiCalc}</button>`;
-    return `<div class="q" id="q-${q.k}"><p class="qt" id="t-${q.k}">${tr(q.t)}</p><p class="hint">${tr(q.h)}</p>${body}${note}</div>`;
+    return `<div class="q" id="q-${q.k}"><p class="qt" id="t-${q.k}">${tr(q.t)}</p>${aiQ(q)}<p class="hint">${tr(q.h)}</p>${body}${note}</div>`;
   }
   if (q.type === 'vas') return `<fieldset class="q" id="q-${q.k}"><legend class="qt">${tr(q.t)}</legend>
     <ul class="hl">${tr(q.hl).map(x => `<li>${x}</li>`).join('')}</ul>
@@ -78,13 +138,13 @@ function qHTML(q) {
       <div class="scale" aria-hidden="true"><span>${num(0)}</span><span>${num(50)}</span><span>${num(100)}</span></div></div>${note}</fieldset>`;
   if (q.col) return `<fieldset class="q eq" id="q-${q.k}"><legend class="qt">${tr(q.t)}</legend>
     <div class="eqlist">${opts(q).map(o => `<label class="eqrow"><span>${o[1]}</span>${radio(q, o[0])}<i class="box" aria-hidden="true"></i></label>`).join('')}</div>${note}</fieldset>`;
-  return `<fieldset class="q" id="q-${q.k}"><legend class="qt">${tr(q.t)}</legend>
+  return `<fieldset class="q" id="q-${q.k}"><legend class="qt">${tr(q.t)}</legend>${aiQ(q)}
     <div class="choices">${opts(q).map(o => `<label class="choice">${radio(q, o[0])}<i class="box" aria-hidden="true"></i><span>${o[1]}</span></label>`).join('')}</div>${note}</fieldset>`;
 }
 function ynHTML(qs, sec) {
   const s = S();
   return `<table class="yn"><thead><tr><th scope="col" class="sr">${s.question}</th><th scope="col" id="hy-${sec}">${s.yes}</th><th scope="col" id="hn-${sec}">${s.no}</th></tr></thead><tbody>
-    ${qs.map(q => `<tr id="q-${q.k}"><th scope="row" id="t-${q.k}">${tr(q.t)}</th>${['Yes', 'No'].map(w => {
+    ${qs.map(q => `<tr id="q-${q.k}"><th scope="row"><span id="t-${q.k}">${tr(q.t)}</span>${aiQ(q)}</th>${['Yes', 'No'].map(w => {
       const v = q.o.en.find(o => o[1] === w)[0];
       return `<td><label class="tick">${radio(q, v, `aria-labelledby="t-${q.k} ${w === 'Yes' ? 'hy' : 'hn'}-${sec}"`)}<i class="box" aria-hidden="true"></i></label></td>`; }).join('')}</tr>`).join('')}
   </tbody></table>`;
@@ -109,7 +169,7 @@ function drawSections() {
     for (const q of qs) { if (isYN(q)) run.push(q); else { flush(); html += qHTML(q); } }
     flush();
     return `<section class="sec" id="sec-${i}" aria-labelledby="sh-${i}"><h2 id="sh-${i}"><span class="no">${num(i + 1)}</span>${tr(st.t)}</h2>
-      ${st.note ? `<p class="secnote">${tr(st.note)}</p>` : ''}${html}</section>`;
+      ${st.note ? `<p class="secnote">${tr(st.note)}</p>` : ''}${st.q.some(noAI) ? `<p class="muted small aieq">${S().aiEqNote}</p>` : ''}${html}</section>`;
   }).join('');
   watchSections();
 }
@@ -189,6 +249,15 @@ $('sections').addEventListener('input', e => {
   update();
 });
 $('sections').addEventListener('click', e => { if (e.target.id === 'bmiSwap') { bmiMode = bmiMode === 'wh' ? 'direct' : 'wh'; drawSections(); drawNav(); } });
+$('sections').addEventListener('click', e => {
+  const again = e.target.closest('button[data-retry]');
+  if (again) { explainQ(again.closest('.aibox').id.slice(3)); return; }
+  const b = e.target.closest('button[data-ai]'); if (!b) return;
+  const k = b.dataset.ai, open = !aiOpen.has(k);
+  if (open) aiOpen.add(k); else aiOpen.delete(k);
+  $('ai-' + k).hidden = !open; b.setAttribute('aria-expanded', open); b.querySelector('span').textContent = open ? S().aiHide : S().aiAsk;
+  if (open && (!AIQ[aiKey(k)] || AIQ[aiKey(k)].state === 'err')) explainQ(k);
+});
 $('sheetEnd').addEventListener('click', e => { const b = e.target.closest('button[data-go]'); if (b) ping(b.dataset.go); });
 function refreshNote(k) { if (!k) return; const q = QS().find(x => x.k === k); if (q && $('n-' + k)) $('n-' + k).innerHTML = rangeNote(q); }
 
@@ -206,7 +275,7 @@ $('newBtn').addEventListener('click', () => {
     return;
   }
   clearTimeout(resetArmed);
-  A = {}; W = {w: '', h: ''}; bmiMode = 'wh'; tab = null; prevG = null; showAll = false; openRow = null; wasComplete = false; doneSecs = new Set();
+  A = {}; W = {w: '', h: ''}; aiOpen.clear(); AIR = null; bmiMode = 'wh'; tab = null; prevG = null; showAll = false; openRow = null; wasComplete = false; doneSecs = new Set();
   hideToast(); render(); qScroll = 0;
   show('questions', () => { window.scrollTo({top: 0}); $('sections').querySelector('input')?.focus({preventScroll: true}); });
 });
@@ -323,6 +392,7 @@ function drawResult(anim) {
       <p class="muted small">${s.matchNote(PN(M.order[second]))}</p>
       <div class="acts"><button class="btn primary" type="button" id="print">${s.print}</button><button class="btn" type="button" id="copy">${s.copy}</button></div>
       <textarea id="copyBox" readonly hidden aria-label="${s.summaryLabel}"></textarea>
+      <section class="aicard" id="aiCard">${aiResHTML()}</section>
     </div>
     <div class="rcol">
       <div class="rsheet p${tg}">
@@ -395,6 +465,7 @@ $('result').addEventListener('click', async e => {
     catch (err) { box.hidden = false; box.select(); }
   }
 });
+$('result').addEventListener('click', e => { if (e.target.closest('#aiRes')) explainResult(); });
 $('secList').addEventListener('click', e => {
   const a = e.target.closest('a'); if (!a) return; e.preventDefault();
   const sec = document.querySelector(a.getAttribute('href'));

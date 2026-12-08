@@ -7,3 +7,6 @@ node_modules
 wrangler.jsonc
 vercel.json
 README.md
+src
+package.json
+package-lock.json
