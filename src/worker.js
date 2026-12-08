@@ -20,6 +20,26 @@ const QUESTION_KEYS = new Set([
   'Duration_Treatment', 'Treatment', 'Background_Cancer', 'High_Blood_Pressure', 'Diabetes',
   'Heart_Disease', 'Lung_Disease', 'Kidney_Disease', 'Other_Disease',
 ]);
+// short, checked background for each question, so the model does not guess what a local word means
+const NOTES = {
+  Age: 'The age of the patient in years.',
+  BMI: 'BMI (body mass index) is worked out from body weight in kg and height in cm; the tool calculates it. Only weight and height are needed.',
+  Tobacco_Gul: 'Gul is powdered tobacco that is rubbed on the teeth and gums. Sadapata (shada pata) is dried tobacco leaf that is chewed, often with paan. Both are smokeless tobacco. The question asks whether the patient herself uses them.',
+  Tobacco_Family: 'Asks whether anyone in her household uses any tobacco: bidi, cigarette, gul, zarda or sadapata. Smoke from others at home can also affect health.',
+  Nut_Zarda: 'Supari is betel nut (areca nut), usually chewed with paan (betel leaf). Zarda is flavoured chewing tobacco, also usually taken with paan. The question asks whether the patient chews either of them.',
+  Exercise: 'Total hours per week of physical exercise or walking, including brisk walking for daily work.',
+  Diet: 'The usual type of food: balanced meals; many sugary drinks; unhealthy or fast food; or other, such as a vegetarian diet.',
+  Stage: 'The stage of the breast cancer (I to IV) written by the doctor in the patient file or report. Stage I is early, stage IV has spread further. If she does not know, the doctor or the file can tell.',
+  Duration_Treatment: 'How long it has been since her cancer treatment started.',
+  Treatment: 'The treatment she is getting now: chemotherapy (medicine through drip or tablets), radiotherapy (treatment with radiation rays), surgery (operation), or follow-up (treatment finished, coming for regular check-ups).',
+  Background_Cancer: 'Whether any blood relative (mother, father, sister, brother, grandparent, aunt, uncle, cousin) has ever had any type of cancer. Relatives by marriage do not count.',
+  High_Blood_Pressure: 'Whether a doctor has said she has high blood pressure (hypertension, in Bangla often called "high pressure").',
+  Diabetes: 'Whether a doctor has said she has diabetes (high blood sugar, in Bangla often called "sugar" or "dayabetis").',
+  Heart_Disease: 'Whether a doctor has said she has a heart disease.',
+  Lung_Disease: 'Whether a doctor has said she has a long-term lung disease, such as asthma (hapani) or COPD.',
+  Kidney_Disease: 'Whether a doctor has said she has a kidney disease.',
+  Other_Disease: 'Whether she has any other long-term (chronic) disease that was not asked about above.',
+};
 const PROFILES = new Set(['Favorable', 'Fairly Favorable', 'Non-Favorable']);
 
 const str = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -30,7 +50,7 @@ function rules(lang) {
   return `You help breast cancer patients and their families in Bangladesh use a research questionnaire tool.
 Write in ${language}. Use short sentences and everyday words, like a kind nurse talking to a patient with little schooling.
 Strict rules:
-- Use only the information given to you. Do not add new medical facts or numbers.
+- Use only the information given to you. Do not add new medical facts or numbers. Never guess what a word means.
 - Do not diagnose, do not predict how long someone will live, and do not suggest any treatment or medicine.
 - Do not tell the person which answer to choose.
 - Plain text only: no markdown, no headings, no lists, no emojis.`;
@@ -40,11 +60,13 @@ function buildQuestion(b, lang) {
   const k = str(b.k, 40), text = str(b.text, 300);
   const options = Array.isArray(b.options) ? b.options.slice(0, 6).map(o => str(o, 60)).filter(Boolean) : [];
   if (!QUESTION_KEYS.has(k) || !text) return null;
+  const note = NOTES[k] || '';
   return {
     system: rules(lang),
     user: `A patient did not understand this question in the form.
 Question: "${text}"
 ${options.length ? `Answer choices: ${options.join(' | ')}` : 'The answer is a number.'}
+Correct background (use it, and do not explain any word in a different way): ${note}
 In 2 to 4 short sentences, explain what the question is asking and why a doctor might ask it, so the patient can answer it herself. If the question uses a word that may be new (for example a medical word or a local word), explain that word. Do not give the answer.`,
     max_tokens: 220,
   };
