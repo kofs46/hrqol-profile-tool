@@ -1,7 +1,7 @@
 {
   // Cloudflare Workers settings: serve this folder as a static site,
   // plus one AI endpoint (/api/ai) handled by src/worker.js with Workers AI.
-  "name": "hrqol-profile-tool",
+  "name": "hrqol-profile-tool-ai",  // test site; change back to "hrqol-profile-tool" before merging into main
   "compatibility_date": "2026-11-27",
   "main": "src/worker.js",
   "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
